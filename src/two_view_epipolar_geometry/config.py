@@ -9,3 +9,4 @@ def _find_project_root():
 
 PROJECT_ROOT = _find_project_root()
 CALIBRATION_FOLDER = PROJECT_ROOT / "fotos_calib"
+IMAGES_FOLDER = PROJECT_ROOT / "images"
