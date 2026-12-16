@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
-import glob
 from pathlib import Path
+from two_view_epipolar_geometry.config import CALIBRATION_FOLDER
 
 CHECKERBOARD = (9, 6)
 SQUARE_SIZE = 25.0  
@@ -9,12 +9,11 @@ criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.001)
 objp = np.zeros((CHECKERBOARD[0] * CHECKERBOARD[1], 3), np.float32)
 objp[:, :2] = np.mgrid[0:CHECKERBOARD[0], 0:CHECKERBOARD[1]].T.reshape(-1, 2)
 objp *= SQUARE_SIZE
-CALIB_IMAGES = Path("fotos_calib")
 
 objpoints = []
 imgpoints = []
 
-images = list(CALIB_IMAGES.rglob('*.jpg'))
+images = list(CALIBRATION_FOLDER.rglob('*.jpg'))
 images = [image_path.resolve() for image_path in images]
 img_shape = None
 print(f"Encontradas {len(images)} imagens. Processando...")
