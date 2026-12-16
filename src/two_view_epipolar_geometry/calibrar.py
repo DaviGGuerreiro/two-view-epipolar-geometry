@@ -1,6 +1,7 @@
 import cv2
 import numpy as np
 import glob
+from pathlib import Path
 
 CHECKERBOARD = (9, 6)
 SQUARE_SIZE = 25.0  
@@ -8,16 +9,23 @@ criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.001)
 objp = np.zeros((CHECKERBOARD[0] * CHECKERBOARD[1], 3), np.float32)
 objp[:, :2] = np.mgrid[0:CHECKERBOARD[0], 0:CHECKERBOARD[1]].T.reshape(-1, 2)
 objp *= SQUARE_SIZE
+CALIB_IMAGES = Path("fotos_calib")
 
 objpoints = []
 imgpoints = []
 
-images = glob.glob('fotos_calib/*.jpg')
+images = list(CALIB_IMAGES.rglob('*.jpg'))
+images = [image_path.resolve() for image_path in images]
 img_shape = None
 print(f"Encontradas {len(images)} imagens. Processando...")
 
 for fname in images:
     img = cv2.imread(fname)
+
+    cv2.imshow("teste", img)
+    cv2.waitKey(0)
+    cv2.destroyAllWindows()
+
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     img_shape = gray.shape[::-1]
     ret, corners = cv2.findChessboardCorners(gray, CHECKERBOARD, None)
