@@ -81,13 +81,13 @@ def interactive_epipolar_viewer(img1, img2, F, window_name="Geometria Epipolar I
         color = tuple(int(c) for c in state["rng"].integers(60, 255, size=3))
 
         if x < w1:
-            # Clique na imagem da esquerda (img1) -> reta na direita (l' = F * x1)
+            # Clica na imagem da esquerda (img1) -> reta na direita (l' = F * x1)
             pt_hom = np.array([x, y, 1.0], dtype=np.float64)
             line2 = F @ pt_hom
             cv2.circle(state["img1"], (x, y), 3, color, -1, cv2.LINE_AA)
             _draw_epiline(state["img2"], line2, color)
         else:
-            # Clique na imagem da direita (img2) -> reta na esquerda (l = F^T * x2)
+            # Clica na imagem da direita (img2) -> reta na esquerda (l = F^T * x2)
             x_local = x - w1
             pt_hom = np.array([x_local, y, 1.0], dtype=np.float64)
             line1 = F.T @ pt_hom

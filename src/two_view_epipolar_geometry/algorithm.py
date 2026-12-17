@@ -96,30 +96,30 @@ def eight_point_algorithm(pts1, pts2):
     Estima a Matriz Fundamental F usando o Algoritmo dos 8 Pontos Normalizado.
     pts1, pts2: arrays (N, 2) em pixels (N >= 8).
     """
-    # 1. Normalização de Hartley
+
     pts1_norm, T1 = normalize_points(pts1)
     pts2_norm, T2 = normalize_points(pts2)
 
     u1, v1 = pts1_norm[:, 0], pts1_norm[:, 1]
     u2, v2 = pts2_norm[:, 0], pts2_norm[:, 1]
 
-    # 2. Montagem da matriz A (N x 9) para x2^T * F * x1 = 0
+    # Montagem da matriz A (N x 9) para x2^T * F * x1 = 0
     A = np.column_stack([
         u2 * u1, u2 * v1, u2,
         v2 * u1, v2 * v1, v2,
         u1,      v1,      np.ones_like(u1)
     ])
 
-    # 3. Resolver Af = 0 via SVD (última linha de Vt)
+    # Resolver Af = 0 via SVD (última linha de Vt)
     _, _, Vt = np.linalg.svd(A)
     F_norm = Vt[-1].reshape(3, 3)
 
-    # 4. Impor restrição de posto 2 (zerar o menor valor singular)
+    # Restrição de posto 2 
     U, S, Vt_f = np.linalg.svd(F_norm)
     S[2] = 0.0
     F_norm = U @ np.diag(S) @ Vt_f
 
-    # 5. Desnormalizar para o espaço de pixels
+    # Desnormalizar para o espaço de pixels
     F = T2.T @ F_norm @ T1
 
     # Normalização de escala (opcional, evita números muito pequenos/grandes)
@@ -175,25 +175,26 @@ def ransac_fundamental_matrix(
         if count > 0:
             inlier_std = float(np.std(errors[inliers]))
 
-            # 4. Atualiza melhor modelo (mais inliers OU empate com menor desvio padrão)
+            # Atualiza melhor modelo (mais inliers OU empate com menor desvio padrão)
             if (count > best_count) or (count == best_count and inlier_std < best_std):
                 best_count = count
                 best_std = inlier_std
                 best_inliers = inliers
 
-                # 5. Atualiza N adaptativamente (Hartley & Zisserman, Alg. 4.5)
+                # Atualizar N adaptativamente (Hartley & Zisserman, Alg. 4.5)
                 inlier_ratio = count / n_pts
                 prob_all_inliers = inlier_ratio ** 8  # s = 8 pontos
 
                 if prob_all_inliers >= 1.0 - 1e-12:
                     num_iters = 0  # 100% inliers, pode encerrar
-                elif prob_all_inliers > 0.0:
-                    n_adapt = np.log(1.0 - confidence) / np.log(1.0 - prob_all_inliers)
-                    num_iters = min(max_iters, int(np.ceil(n_adapt)))
+                elif prob_all_inliers > 1e-12:
+                    n_adapt = np.log(1.0 - confidence) / np.log1p(-prob_all_inliers)
+                    if n_adapt < max_iters:
+                        num_iters = int(np.ceil(n_adapt))
 
         i += 1
 
-    # 6. Refinamento final: recalcula F usando TODOS os inliers encontrados
+    # Usa o algoritmo dos 8 pontos em cima  do inliers obtido no loop anterior
     if best_count >= 8:
         F_best = eight_point_algorithm(pts1[best_inliers], pts2[best_inliers])
     else:
@@ -236,21 +237,20 @@ def ransac_7_fundamental_matrix(
             if count > 0:
                 inlier_std = float(np.std(errors[inliers]))
 
-                # 4. Atualiza melhor modelo (mais inliers OU empate com menor desvio padrão)
                 if (count > best_count) or (count == best_count and inlier_std < best_std):
                     best_count = count
                     best_std = inlier_std
                     best_inliers = inliers
 
-                    # 5. Atualiza N adaptativamente (Hartley & Zisserman, Alg. 4.5)
                     inlier_ratio = count / n_pts
                     prob_all_inliers = inlier_ratio ** 7  # s = 7 pontos
 
                     if prob_all_inliers >= 1.0 - 1e-12:
                         num_iters = 0  # 100% inliers, pode encerrar
-                    elif prob_all_inliers > 0.0:
-                        n_adapt = np.log(1.0 - confidence) / np.log(1.0 - prob_all_inliers)
-                        num_iters = min(max_iters, int(np.ceil(n_adapt)))
+                    elif prob_all_inliers > 1e-12:
+                        n_adapt = np.log(1.0 - confidence) / np.log1p(-prob_all_inliers)
+                        if n_adapt < max_iters:
+                            num_iters = int(np.ceil(n_adapt))
 
         i += 1
 

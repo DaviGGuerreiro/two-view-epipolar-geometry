@@ -96,7 +96,6 @@ t_cv2 = (time.perf_counter() - t0) * 1000  # ms
 
 mask_cv2_bool = mask_cv2.ravel().astype(bool)
 
-# --- 2. Base comum de avaliação (inliers do OpenCV) ---
 ref_pts1 = pts1[mask_cv2_bool]
 ref_pts2 = pts2[mask_cv2_bool]
 ref_pts1_hom = np.hstack([ref_pts1, np.ones((len(ref_pts1), 1))])
@@ -106,7 +105,7 @@ subset_idx = np.linspace(0, len(ref_pts1) - 1, min(50, len(ref_pts1)), dtype=int
 sel_pts1 = ref_pts1[subset_idx]
 sel_pts2 = ref_pts2[subset_idx]
 
-# --- 3. Loop de avaliação e geração das imagens ---
+
 mask_top7 = np.zeros(n_total, dtype=bool)
 mask_top7[:7] = True
 
@@ -146,7 +145,8 @@ for algorithm, F_mat, inlier_mask, elapsed_ms in results:
     img2_epi, _ = draw_epilines(img2.copy(), img1.copy(), lines2, sel_pts2, sel_pts1)
 
     resultado = np.hstack((img1_epi, img2_epi))
-    out_path = EPIPOLAR_IMAGES_FOLDER / f"{descriptor}_{algorithm}_epipolares.png"
-    cv2.imwrite(str(out_path), resultado)
+    out_path = EPIPOLAR_IMAGES_FOLDER / f"{IMAGE_1}__{IMAGE_2}"
+    out_path.mkdir(exist_ok=True, parents=True)
+    cv2.imwrite(str(out_path / f"{descriptor}_{algorithm}_epipolares.png"), resultado)
 
 interactive_epipolar_viewer(img1, img2, F_cv2)

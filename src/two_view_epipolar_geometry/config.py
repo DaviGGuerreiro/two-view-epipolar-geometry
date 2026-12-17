@@ -16,5 +16,5 @@ SCALE = 0.2
 
 IMAGES_FOLDER = PROJECT_ROOT / "images"
 EPIPOLAR_IMAGES_FOLDER = PROJECT_ROOT / "epipolar_images"
-IMAGE_1 = "tab_livro_2.jpg"
-IMAGE_2 = "tab_livro_3.jpg"
+IMAGE_1 = "quarto_1.jpg"
+IMAGE_2 = "quarto_2.jpg"
