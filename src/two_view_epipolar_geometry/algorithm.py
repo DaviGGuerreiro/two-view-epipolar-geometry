@@ -36,6 +36,61 @@ def frobenius_diff(F_est, F_ref):
         F1 = -F1
     return np.linalg.norm(F1 - F2, 'fro')
 
+def seven_point_algorithm(pts1, pts2):
+    """
+    Estima a Matriz Fundamental F usando o Algoritmo dos 7 Pontos Normalizado.
+    pts1, pts2: arrays (7, 2) em pixels.
+    Retorna: lista com 1 ou 3 matrizes F (3, 3) candidatas já desnormalizadas.
+    """
+    assert pts1.shape[0] == 7 and pts2.shape[0] == 7, "O algoritmo exige exatamente 7 pontos."
+
+    pts1_norm, T1 = normalize_points(pts1)
+    pts2_norm, T2 = normalize_points(pts2)
+
+    u1, v1 = pts1_norm[:, 0], pts1_norm[:, 1]
+    u2, v2 = pts2_norm[:, 0], pts2_norm[:, 1]
+
+    #Montagem da matriz A (7 x 9)
+    A = np.column_stack([
+        u2 * u1, u2 * v1, u2,
+        v2 * u1, v2 * v1, v2,
+        u1,      v1,      np.ones_like(u1)
+    ])
+
+    # Base do espaço nulo (duas últimas linhas de Vt)
+    _, _, Vt = np.linalg.svd(A)
+    F1 = Vt[-1].reshape(3, 3)
+    F2 = Vt[-2].reshape(3, 3)
+
+    # Coeficientes do polinômio cúbico p(a) = det(a*F1 + (1-a)*F2)
+    def det_comb(a):
+        return np.linalg.det(a * F1 + (1.0 - a) * F2)
+
+    p0 = det_comb(0.0)
+    p1 = det_comb(1.0)
+    pm1 = det_comb(-1.0)
+    p2 = det_comb(2.0)
+
+    c0 = p0
+    c2 = 0.5 * (p1 + pm1) - c0
+    c3 = (p2 - c0 - 4.0 * c2 - (p1 - pm1)) / 6.0
+    c1 = 0.5 * (p1 - pm1) - c3
+
+    # 5. Apenas raízes reais do polinômio cúbico
+    roots = np.roots([c3, c2, c1, c0])
+    real_roots = roots[np.abs(roots.imag) < 1e-7].real
+
+    # Monta, desnormaliza e normaliza a escala de cada solução real
+    F_candidates = []
+    for a in real_roots:
+        F_norm = a * F1 + (1.0 - a) * F2
+        F = T2.T @ F_norm @ T1
+        norm = np.linalg.norm(F)
+        if norm > 1e-12:
+            F_candidates.append(F / norm)
+
+    return F_candidates
+
 def eight_point_algorithm(pts1, pts2):
     """
     Estima a Matriz Fundamental F usando o Algoritmo dos 8 Pontos Normalizado.
@@ -70,61 +125,6 @@ def eight_point_algorithm(pts1, pts2):
     # Normalização de escala (opcional, evita números muito pequenos/grandes)
     return F / np.linalg.norm(F)
 
-def seven_point_algorithm(pts1, pts2):
-    """
-    Estima a Matriz Fundamental F usando o Algoritmo dos 7 Pontos Normalizado.
-    pts1, pts2: arrays (7, 2) em pixels.
-    Retorna: lista com 1 ou 3 matrizes F (3, 3) candidatas já desnormalizadas.
-    """
-    assert pts1.shape[0] == 7 and pts2.shape[0] == 7, "O algoritmo exige exatamente 7 pontos."
-
-    # 1. Normalização de Hartley
-    pts1_norm, T1 = normalize_points(pts1)
-    pts2_norm, T2 = normalize_points(pts2)
-
-    u1, v1 = pts1_norm[:, 0], pts1_norm[:, 1]
-    u2, v2 = pts2_norm[:, 0], pts2_norm[:, 1]
-
-    # 2. Montagem da matriz A (7 x 9)
-    A = np.column_stack([
-        u2 * u1, u2 * v1, u2,
-        v2 * u1, v2 * v1, v2,
-        u1,      v1,      np.ones_like(u1)
-    ])
-
-    # 3. Base do espaço nulo (duas últimas linhas de Vt)
-    _, _, Vt = np.linalg.svd(A)
-    F1 = Vt[-1].reshape(3, 3)
-    F2 = Vt[-2].reshape(3, 3)
-
-    # 4. Coeficientes do polinômio cúbico p(a) = det(a*F1 + (1-a)*F2)
-    def det_comb(a):
-        return np.linalg.det(a * F1 + (1.0 - a) * F2)
-
-    p0 = det_comb(0.0)
-    p1 = det_comb(1.0)
-    pm1 = det_comb(-1.0)
-    p2 = det_comb(2.0)
-
-    c0 = p0
-    c2 = 0.5 * (p1 + pm1) - c0
-    c3 = (p2 - c0 - 4.0 * c2 - (p1 - pm1)) / 6.0
-    c1 = 0.5 * (p1 - pm1) - c3
-
-    # 5. Raízes reais do polinômio cúbico
-    roots = np.roots([c3, c2, c1, c0])
-    real_roots = roots[np.abs(roots.imag) < 1e-7].real
-
-    # 6. Monta, desnormaliza e normaliza a escala de cada solução real
-    F_candidates = []
-    for a in real_roots:
-        F_norm = a * F1 + (1.0 - a) * F2
-        F = T2.T @ F_norm @ T1
-        norm = np.linalg.norm(F)
-        if norm > 1e-12:
-            F_candidates.append(F / norm)
-
-    return F_candidates
 
 def sampson_distance(F, pts1_hom, pts2_hom):
     """
@@ -190,6 +190,67 @@ def ransac_fundamental_matrix(
                 elif prob_all_inliers > 0.0:
                     n_adapt = np.log(1.0 - confidence) / np.log(1.0 - prob_all_inliers)
                     num_iters = min(max_iters, int(np.ceil(n_adapt)))
+
+        i += 1
+
+    # 6. Refinamento final: recalcula F usando TODOS os inliers encontrados
+    if best_count >= 8:
+        F_best = eight_point_algorithm(pts1[best_inliers], pts2[best_inliers])
+    else:
+        F_best = eight_point_algorithm(pts1, pts2)
+
+    return F_best, best_inliers
+
+def ransac_7_fundamental_matrix(
+    pts1, pts2, max_iters=2000, threshold=1.0, confidence=0.99, seed=42
+):
+    """
+    Estima F de forma robusta usando RANSAC adaptativo + Algoritmo dos 8 Pontos.
+    """
+    rng = np.random.default_rng(seed)
+    n_pts = pts1.shape[0]
+
+    pts1_hom = np.hstack([pts1, np.ones((n_pts, 1))])
+    pts2_hom = np.hstack([pts2, np.ones((n_pts, 1))])
+
+    best_inliers = np.zeros(n_pts, dtype=bool)
+    best_count = 0
+    best_std = np.inf
+
+    num_iters = max_iters
+    i = 0
+
+    while i < num_iters:
+        # 7 pontos aleatórios
+        idx = rng.choice(n_pts, size=7, replace=False)
+
+        # Estima F com esses 7 pontos
+        F_candidates = seven_point_algorithm(pts1[idx], pts2[idx])
+
+        # Verifica threshold do erro de Sampson
+        for F_cand in F_candidates:
+            errors = sampson_distance(F_cand, pts1_hom, pts2_hom)
+            inliers = errors < threshold
+            count = int(np.sum(inliers))
+
+            if count > 0:
+                inlier_std = float(np.std(errors[inliers]))
+
+                # 4. Atualiza melhor modelo (mais inliers OU empate com menor desvio padrão)
+                if (count > best_count) or (count == best_count and inlier_std < best_std):
+                    best_count = count
+                    best_std = inlier_std
+                    best_inliers = inliers
+
+                    # 5. Atualiza N adaptativamente (Hartley & Zisserman, Alg. 4.5)
+                    inlier_ratio = count / n_pts
+                    prob_all_inliers = inlier_ratio ** 8  # s = 8 pontos
+
+                    if prob_all_inliers >= 1.0 - 1e-12:
+                        num_iters = 0  # 100% inliers, pode encerrar
+                    elif prob_all_inliers > 0.0:
+                        n_adapt = np.log(1.0 - confidence) / np.log(1.0 - prob_all_inliers)
+                        num_iters = min(max_iters, int(np.ceil(n_adapt)))
 
         i += 1
 

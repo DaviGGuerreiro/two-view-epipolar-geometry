@@ -1,7 +1,8 @@
 import cv2
 import numpy as np
-from two_view_epipolar_geometry.config import EPIPOLAR_IMAGES_FOLDER, SCALE, IMAGES_FOLDER, CALIBRATION_FILE
-from two_view_epipolar_geometry.algorithm import eight_point_algorithm, ransac_fundamental_matrix, sampson_distance, frobenius_diff
+from two_view_epipolar_geometry.config import EPIPOLAR_IMAGES_FOLDER, SCALE, IMAGES_FOLDER, CALIBRATION_FILE, IMAGE_1, IMAGE_2
+from two_view_epipolar_geometry.algorithm import eight_point_algorithm, ransac_fundamental_matrix, sampson_distance, frobenius_diff, seven_point_algorithm, ransac_7_fundamental_matrix
+from two_view_epipolar_geometry.visualization import draw_epilines, interactive_epipolar_viewer
 import time
 
 def compute_epilines(F, pts, which_image):
@@ -11,34 +12,12 @@ def compute_epilines(F, pts, which_image):
     else:
         return (F.T @ pts_hom.T).T
     
-def draw_epilines(img1, img2, lines, pts1, pts2):
-    h, w = img1.shape[:2]
-
-    if len(img1.shape)>2:
-        img1_color = img1.copy()
-        img2_color = img2.copy()
-    else:
-        img1_color = cv2.cvtColor(img1, cv2.COLOR_GRAY2BGR)
-        img2_color = cv2.cvtColor(img2, cv2.COLOR_GRAY2BGR)
-
-    np.random.seed(42)
-    for r, pt1, pt2 in zip(lines, pts1, pts2):
-        color = tuple(np.random.randint(0, 255, 3).tolist())
-        a, b, c = r
-        x0, y0 = map(int, [0, -c / b])
-        x1, y1 = map(int, [w, -(c + a * w) / b])
-
-        img1_color = cv2.line(img1_color, (x0, y0), (x1, y1), color, 1)
-        img1_color = cv2.circle(img1_color, tuple(pt1.astype(int)), 4, color, -1)
-        img2_color = cv2.circle(img2_color, tuple(pt2.astype(int)), 4, color, -1)
-
-    return img1_color, img2_color
 
 descriptor = 'sift'
 
-img1_raw = cv2.imread(IMAGES_FOLDER / 'cena_angulo1.jpg')
+img1_raw = cv2.imread(IMAGES_FOLDER / IMAGE_1)
 img1_raw = cv2.resize(img1_raw, None, fx=SCALE, fy=SCALE, interpolation=cv2.INTER_AREA)
-img2_raw = cv2.imread(IMAGES_FOLDER / 'cena_angulo2.jpg')
+img2_raw = cv2.imread(IMAGES_FOLDER / IMAGE_2)
 img2_raw = cv2.resize(img2_raw, None, fx=SCALE, fy=SCALE, interpolation=cv2.INTER_AREA)
 calib = np.load(CALIBRATION_FILE)
 K, dist = calib['K'], calib['dist']
@@ -58,6 +37,7 @@ if descriptor == 'sift':
 
     bf = cv2.BFMatcher(cv2.NORM_L2)
     matches = bf.knnMatch(des1, des2, k=2)
+
 
     # Ratio test test as Lowe's SIFT paper
     pts1, pts2 = [], []
@@ -87,15 +67,30 @@ elif descriptor == 'orb':
     pts2 = np.float32(pts2)
 
 
+n_total = len(pts1)
+all_pts1_hom = np.hstack([pts1, np.ones((n_total, 1))])
+all_pts2_hom = np.hstack([pts2, np.ones((n_total, 1))])
+
+t0 = time.perf_counter()
+F_7pt_cands = seven_point_algorithm(pts1[:7], pts2[:7])
+F_7pt = min(F_7pt_cands, key=lambda F: np.mean(sampson_distance(F, all_pts1_hom, all_pts2_hom)))
+t_7pt = (time.perf_counter() - t0) * 1000  # ms
+
+t0 = time.perf_counter()
+F_ransac7, mask_ransac7 = ransac_7_fundamental_matrix(
+    pts1, pts2, max_iters=2000, threshold=1.0, confidence=0.99
+)
+t_ransac7 = (time.perf_counter() - t0) * 1000  # ms
+
 t0 = time.perf_counter()
 F_8pt = eight_point_algorithm(pts1, pts2)
 t_8pt = (time.perf_counter() - t0) * 1000  # ms
 
 t0 = time.perf_counter()
-F_ransac, mask_ransac = ransac_fundamental_matrix(
+F_ransac8, mask_ransac8 = ransac_fundamental_matrix(
     pts1, pts2, max_iters=2000, threshold=1.0, confidence=0.99
 )
-t_ransac = (time.perf_counter() - t0) * 1000  # ms
+t_ransac8 = (time.perf_counter() - t0) * 1000  # ms
 
 t0 = time.perf_counter()
 F_cv2, mask_cv2 = cv2.findFundamentalMat(
@@ -105,22 +100,26 @@ t_cv2 = (time.perf_counter() - t0) * 1000  # ms
 
 mask_cv2_bool = mask_cv2.ravel().astype(bool)
 
-n_total = len(pts1)
+# --- 2. Base comum de avaliação (inliers do OpenCV) ---
 ref_pts1 = pts1[mask_cv2_bool]
 ref_pts2 = pts2[mask_cv2_bool]
 ref_pts1_hom = np.hstack([ref_pts1, np.ones((len(ref_pts1), 1))])
 ref_pts2_hom = np.hstack([ref_pts2, np.ones((len(ref_pts2), 1))])
 
-# 50 pontos
 subset_idx = np.linspace(0, len(ref_pts1) - 1, min(50, len(ref_pts1)), dtype=int)
 sel_pts1 = ref_pts1[subset_idx]
 sel_pts2 = ref_pts2[subset_idx]
 
 # --- 3. Loop de avaliação e geração das imagens ---
+mask_top7 = np.zeros(n_total, dtype=bool)
+mask_top7[:7] = True
+
 results = [
-    ("8pt",    F_8pt,    np.ones(n_total, dtype=bool), t_8pt),
-    ("ransac", F_ransac, mask_ransac,                  t_ransac),
-    ("cv2",    F_cv2,    mask_cv2_bool,                t_cv2),
+    ("7pt",      F_7pt,     mask_top7,                    t_7pt),
+    ("ransac_7", F_ransac7, mask_ransac7,                 t_ransac7),
+    ("8pt",      F_8pt,     np.ones(n_total, dtype=bool), t_8pt),
+    ("ransac_8", F_ransac8, mask_ransac8,                 t_ransac8),
+    ("cv2",      F_cv2,     mask_cv2_bool,                t_cv2),
 ]
 
 EPIPOLAR_IMAGES_FOLDER.mkdir(parents=True, exist_ok=True)
@@ -131,7 +130,6 @@ print(header)
 print("-" * len(header))
 
 for algorithm, F_mat, inlier_mask, elapsed_ms in results:
-    # Métricas
     sampson_mean = float(np.mean(sampson_distance(F_mat, ref_pts1_hom, ref_pts2_hom)))
     n_inliers = int(np.sum(inlier_mask))
     inlier_pct = 100.0 * n_inliers / n_total
@@ -145,7 +143,6 @@ for algorithm, F_mat, inlier_mask, elapsed_ms in results:
         f"{sampson_mean:12.4f} | {diff_f:10.4e} | {det_f:10.2e} | {sigma_3:10.2e}"
     )
 
-    # Desenho das retas epipolares (usando .copy() para não sujar img1/img2 entre iterações)
     lines1 = compute_epilines(F_mat, sel_pts2, which_image=2)
     img1_epi, _ = draw_epilines(img1.copy(), img2.copy(), lines1, sel_pts1, sel_pts2)
 
@@ -155,3 +152,5 @@ for algorithm, F_mat, inlier_mask, elapsed_ms in results:
     resultado = np.hstack((img1_epi, img2_epi))
     out_path = EPIPOLAR_IMAGES_FOLDER / f"{descriptor}_{algorithm}_epipolares.png"
     cv2.imwrite(str(out_path), resultado)
+
+interactive_epipolar_viewer(img1, img2, F_ransac8)
