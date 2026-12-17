@@ -40,13 +40,11 @@ if descriptor == 'sift':
 
 
     # Ratio test test as Lowe's SIFT paper
-    pts1, pts2 = [], []
-    for m, n in matches:
-        if m.distance < 0.75*n.distance:
-            pts1.append(kp1[m.queryIdx].pt)
-            pts2.append(kp2[m.trainIdx].pt)
-    pts1 = np.float32(pts1)
-    pts2 = np.float32(pts2)
+    good_matches = [m for m, n in matches if m.distance < 0.75 * n.distance]
+    good_matches = sorted(good_matches, key=lambda x: x.distance)
+
+    pts1 = np.float32([kp1[m.queryIdx].pt for m in good_matches])
+    pts2 = np.float32([kp2[m.trainIdx].pt for m in good_matches])
 
 elif descriptor == 'orb':
 
@@ -58,13 +56,11 @@ elif descriptor == 'orb':
     matches = bf.knnMatch(des1, des2, k=2)
 
     # Ratio test test as Lowe's SIFT paper
-    pts1, pts2 = [], []
-    for m, n in matches:
-        if m.distance < 0.75*n.distance:
-            pts1.append(kp1[m.queryIdx].pt)
-            pts2.append(kp2[m.trainIdx].pt)
-    pts1 = np.float32(pts1)
-    pts2 = np.float32(pts2)
+    good_matches = [m for m, n in matches if m.distance < 0.75 * n.distance]
+    good_matches = sorted(good_matches, key=lambda x: x.distance)
+
+    pts1 = np.float32([kp1[m.queryIdx].pt for m in good_matches])
+    pts2 = np.float32([kp2[m.trainIdx].pt for m in good_matches])
 
 
 n_total = len(pts1)
@@ -78,7 +74,7 @@ t_7pt = (time.perf_counter() - t0) * 1000  # ms
 
 t0 = time.perf_counter()
 F_ransac7, mask_ransac7 = ransac_7_fundamental_matrix(
-    pts1, pts2, max_iters=2000, threshold=1.0, confidence=0.99
+    pts1, pts2, max_iters=8000, threshold=1.0, confidence=0.99
 )
 t_ransac7 = (time.perf_counter() - t0) * 1000  # ms
 
@@ -88,7 +84,7 @@ t_8pt = (time.perf_counter() - t0) * 1000  # ms
 
 t0 = time.perf_counter()
 F_ransac8, mask_ransac8 = ransac_fundamental_matrix(
-    pts1, pts2, max_iters=2000, threshold=1.0, confidence=0.99
+    pts1, pts2, max_iters=8000, threshold=1.0, confidence=0.99
 )
 t_ransac8 = (time.perf_counter() - t0) * 1000  # ms
 
@@ -116,8 +112,8 @@ mask_top7[:7] = True
 
 results = [
     ("7pt",      F_7pt,     mask_top7,                    t_7pt),
-    ("ransac_7", F_ransac7, mask_ransac7,                 t_ransac7),
     ("8pt",      F_8pt,     np.ones(n_total, dtype=bool), t_8pt),
+    ("ransac_7", F_ransac7, mask_ransac7,                 t_ransac7),
     ("ransac_8", F_ransac8, mask_ransac8,                 t_ransac8),
     ("cv2",      F_cv2,     mask_cv2_bool,                t_cv2),
 ]

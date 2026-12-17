@@ -244,7 +244,7 @@ def ransac_7_fundamental_matrix(
 
                     # 5. Atualiza N adaptativamente (Hartley & Zisserman, Alg. 4.5)
                     inlier_ratio = count / n_pts
-                    prob_all_inliers = inlier_ratio ** 8  # s = 8 pontos
+                    prob_all_inliers = inlier_ratio ** 7  # s = 7 pontos
 
                     if prob_all_inliers >= 1.0 - 1e-12:
                         num_iters = 0  # 100% inliers, pode encerrar
