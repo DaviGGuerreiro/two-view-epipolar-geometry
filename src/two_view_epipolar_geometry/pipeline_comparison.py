@@ -13,7 +13,7 @@ def compute_epilines(F, pts, which_image):
         return (F.T @ pts_hom.T).T
     
 
-descriptor = 'orb'
+descriptor = 'sift'
 
 img1_raw = cv2.imread(IMAGES_FOLDER / IMAGE_1)
 img1_raw = cv2.resize(img1_raw, None, fx=SCALE, fy=SCALE, interpolation=cv2.INTER_AREA)
@@ -149,4 +149,4 @@ for algorithm, F_mat, inlier_mask, elapsed_ms in results:
     out_path = EPIPOLAR_IMAGES_FOLDER / f"{descriptor}_{algorithm}_epipolares.png"
     cv2.imwrite(str(out_path), resultado)
 
-interactive_epipolar_viewer(img1, img2, F_ransac8)
+interactive_epipolar_viewer(img1, img2, F_cv2)
