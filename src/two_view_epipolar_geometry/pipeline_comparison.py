@@ -13,7 +13,7 @@ def compute_epilines(F, pts, which_image):
         return (F.T @ pts_hom.T).T
     
 
-descriptor = 'sift'
+descriptor = 'orb'
 
 img1_raw = cv2.imread(IMAGES_FOLDER / IMAGE_1)
 img1_raw = cv2.resize(img1_raw, None, fx=SCALE, fy=SCALE, interpolation=cv2.INTER_AREA)
