@@ -1,9 +1,8 @@
 import cv2
 import numpy as np
 from pathlib import Path
-from two_view_epipolar_geometry.config import CALIBRATION_FOLDER
+from two_view_epipolar_geometry.config import CALIBRATION_FOLDER, CALIBRATION_FILE, SCALE, CHECKERBOARD
 
-CHECKERBOARD = (9, 6)
 SQUARE_SIZE = 25.0  
 criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.001)
 objp = np.zeros((CHECKERBOARD[0] * CHECKERBOARD[1], 3), np.float32)
@@ -20,10 +19,8 @@ print(f"Encontradas {len(images)} imagens. Processando...")
 
 for fname in images:
     img = cv2.imread(fname)
+    img = cv2.resize(img, None, fx=SCALE, fy=SCALE, interpolation=cv2.INTER_AREA)
 
-    cv2.imshow("teste", img)
-    cv2.waitKey(0)
-    cv2.destroyAllWindows()
 
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     img_shape = gray.shape[::-1]
@@ -33,6 +30,11 @@ for fname in images:
         objpoints.append(objp)
         corners_subpix = cv2.cornerSubPix(gray, corners, (11, 11), (-1, -1), criteria)
         imgpoints.append(corners_subpix)
+        cv2.drawChessboardCorners(img, CHECKERBOARD, corners_subpix, ret)
+
+        cv2.imshow("teste", img)
+        cv2.waitKey(0)
+        cv2.destroyAllWindows()
     else:
         print(f"[Aviso] Tabuleiro não encontrado em: {fname}")
 
@@ -45,7 +47,7 @@ if len(objpoints) > 0:
     print("Matriz Intrínseca (K):\n", K)
     print("Coeficientes de Distorção (k1, k2, p1, p2, k3):\n", dist)
 
-    np.savez('calib.npz', K=K, dist=dist)
+    np.savez(CALIBRATION_FILE, K=K, dist=dist)
     print("\nParâmetros salvos em 'calib.npz'.")
 else:
     print("Nenhuma imagem válida foi detectada. Verifique o tamanho CHECKERBOARD.")

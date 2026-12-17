@@ -1,11 +1,16 @@
 import cv2
 import numpy as np
-from two_view_epipolar_geometry.config import IMAGES_FOLDER
+from two_view_epipolar_geometry.config import EPIPOLAR_IMAGES_FOLDER, SCALE, IMAGES_FOLDER, CALIBRATION_FILE
 
 def draw_epilines(img1, img2, lines, pts1, pts2):
     h, w = img1.shape[:2]
-    img1_color = img1#cv2.cvtColor(img1, cv2.COLOR_GRAY2BGR)
-    img2_color = img2#cv2.cvtColor(img2, cv2.COLOR_GRAY2BGR)
+
+    if len(img1.shape)>2:
+        img1_color = img1.copy()
+        img2_color = img2.copy()
+    else:
+        img1_color = cv2.cvtColor(img1, cv2.COLOR_GRAY2BGR)
+        img2_color = cv2.cvtColor(img2, cv2.COLOR_GRAY2BGR)
 
     np.random.seed(42)
     for r, pt1, pt2 in zip(lines, pts1, pts2):
@@ -22,13 +27,20 @@ def draw_epilines(img1, img2, lines, pts1, pts2):
 
 descriptor = 'sift'
 
-img1_raw = cv2.imread('cena_angulo1.jpg')
-img2_raw = cv2.imread('cena_angulo2.jpg')
-calib = np.load('calib.npz')
+img1_raw = cv2.imread(IMAGES_FOLDER / 'cena_angulo1.jpg')
+img1_raw = cv2.resize(img1_raw, None, fx=SCALE, fy=SCALE, interpolation=cv2.INTER_AREA)
+img2_raw = cv2.imread(IMAGES_FOLDER / 'cena_angulo2.jpg')
+img2_raw = cv2.resize(img2_raw, None, fx=SCALE, fy=SCALE, interpolation=cv2.INTER_AREA)
+calib = np.load(CALIBRATION_FILE)
 K, dist = calib['K'], calib['dist']
 
 img1 = cv2.undistort(img1_raw, K, dist)
 img2 = cv2.undistort(img2_raw, K, dist)
+
+cv2.imshow("teste", img1)
+cv2.waitKey(0)
+cv2.destroyAllWindows()
+
 
 if descriptor == 'sift':
     sift = cv2.SIFT_create()
@@ -88,4 +100,6 @@ img1_epi, _ = draw_epilines(img1, img2, lines1, sel_pts1, sel_pts2)
 lines2 = cv2.computeCorrespondEpilines(sel_pts1.reshape(-1, 1, 2), 1, F).reshape(-1, 3)
 img2_epi, _ = draw_epilines(img2, img1, lines2, sel_pts2, sel_pts1)
 resultado = np.hstack((img1_epi, img2_epi))
-cv2.imwrite(IMAGES_FOLDER / f'{descriptor}_epipolares.png', resultado)
+
+EPIPOLAR_IMAGES_FOLDER.mkdir(parents=True, exist_ok=True)
+cv2.imwrite(EPIPOLAR_IMAGES_FOLDER / f'{descriptor}_epipolares.png', resultado)
